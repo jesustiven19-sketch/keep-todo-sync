@@ -1,6 +1,6 @@
 # Google Home → Microsoft To Do (gratis, con GitHub)
 
-Le dices al Google Home *"añade aceite a la lista de la compra"*. Google lo apunta en Keep, en "Mi lista de la compra". Cada 5 minutos GitHub ejecuta este programa, que pasa los productos nuevos a tu lista de Microsoft To Do y los borra de Keep. Tú solo usas To Do.
+Le dices al Google Home *"añade aceite a la lista de la compra"*. Google lo apunta en Keep, en "Mi lista de la compra". Cada 5 minutos el programa (en GitHub Actions) revisa Keep, que pasa los productos nuevos a tu lista de Microsoft To Do y los borra de Keep. Tú solo usas To Do.
 
 ## Coste: 0 €, sin tarjeta
 

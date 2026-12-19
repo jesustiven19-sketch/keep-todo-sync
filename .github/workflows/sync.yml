@@ -2,21 +2,23 @@ name: Compra Keep → To Do
 
 on:
   schedule:
-    - cron: "*/5 * * * *"    # cada 5 minutos (GitHub puede retrasarlo un poco en horas punta)
+    - cron: "17,47 * * * *"  # respaldo: si la cadena se parara, esto la vuelve a arrancar
   workflow_dispatch: {}      # botón "Run workflow" para lanzarlo a mano
 
+# Una sola ejecución a la vez. Cada ejecución revisa Keep cada 5 minutos durante ~5,5 horas
+# y, al terminar, lanza la siguiente (así no dependemos del programador de GitHub, que se retrasa).
 concurrency:
   group: keep-todo-sync
   cancel-in-progress: false
 
 permissions:
   contents: read
-  actions: write   # solo para el "keepalive" de abajo
+  actions: write   # para lanzar la siguiente tanda y para el "keepalive"
 
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
@@ -35,30 +37,36 @@ jobs:
           key: state-${{ github.run_id }}
           restore-keys: state-
 
-      - name: Pasar la compra
-        id: sync
+      - name: Pasar la compra cada 5 minutos
         env:
           GOOGLE_EMAIL: ${{ secrets.GOOGLE_EMAIL }}
           KEEP_MASTER_TOKEN: ${{ secrets.KEEP_MASTER_TOKEN }}
           KEEP_DEVICE_ID: ${{ secrets.KEEP_DEVICE_ID }}
           MS_TOKEN_CACHE_INIT: ${{ secrets.MS_TOKEN_CACHE_INIT }}
           STATE_KEY: ${{ secrets.STATE_KEY }}
-        run: python app/run_github.py
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          end=$(( $(date +%s) + 330 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            t0=$(date +%s)
+            python app/run_github.py || echo "::warning::Una pasada falló; se reintenta en 5 minutos"
+            # Keepalive: en repos públicos GitHub pausa los horarios tras 60 días sin actividad.
+            if [ "$(date -u +%H)" = "03" ] && [ "$(date -u +%M)" -lt 5 ]; then
+              gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync.yml/enable" >/dev/null && echo "keepalive ok"
+            fi
+            wait=$(( 300 - ($(date +%s) - t0) ))
+            [ "$wait" -gt 0 ] && sleep "$wait"
+          done
 
-      - name: Guardar estado (solo si cambió)
-        if: always() && steps.sync.outputs.changed == 'true'
+      - name: Guardar estado
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: state
           key: state-${{ github.run_id }}
 
-      # En repositorios públicos GitHub pausa los horarios tras 60 días sin actividad.
-      # Una vez al día (sobre las 03:00 UTC) se vuelve a "activar" el workflow para que nunca se pare.
-      - name: Keepalive diario
-        if: github.event_name == 'schedule'
+      - name: Lanzar la siguiente tanda
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(date -u +%H)" = "03" ] && [ "$(date -u +%M)" -lt 5 ]; then
-            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync.yml/enable" && echo "keepalive ok"
-          fi
+        run: gh workflow run sync.yml --ref main -R "${{ github.repository }}"
