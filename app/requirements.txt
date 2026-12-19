@@ -1,0 +1,5 @@
+gkeepapi==0.17.1
+gpsoauth==3.0.1
+msal==1.40.0
+requests>=2.31
+cryptography>=42
