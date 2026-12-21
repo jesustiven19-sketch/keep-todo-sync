@@ -344,6 +344,8 @@ class Result:
     moved: list[str] = field(default_factory=list)
     skipped_duplicates: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    keep: object = None
+    keep_login_failed: bool = False
 
     def as_dict(self) -> dict:
         return {"moved": self.moved, "duplicates": self.skipped_duplicates, "errors": self.errors}
@@ -365,17 +367,30 @@ def _notify_keep_problem(cfg: Config, store: Store, reason: str) -> None:
         log.error("Tampoco pude avisar en To Do: %s", exc)
 
 
-def run_once(cfg: Config, store: Store) -> Result:
+def run_once(cfg: Config, store: Store, keep: "KeepSource | None" = None) -> Result:
+    """Una pasada. Si se le pasa una sesión de Keep ya abierta, la reutiliza (solo sincroniza)
+    en vez de volver a iniciar sesión: así Google ve muchos menos inicios de sesión."""
     result = Result()
 
-    keep = KeepSource(cfg, store)
-    try:
-        keep.login()
-    except (gkeepapi.exception.LoginException, gkeepapi.exception.BrowserLoginRequiredException) as exc:
-        log.error("No pude entrar en Google Keep: %s", exc)
-        _notify_keep_problem(cfg, store, str(exc))
-        result.errors.append(f"keep_login: {exc}")
-        return result
+    if keep is not None and getattr(keep, "logged_in", False):
+        try:
+            keep.keep.sync()
+        except Exception as exc:
+            log.warning("La sesión de Keep caducó (%s); vuelvo a entrar", exc.__class__.__name__)
+            keep.logged_in = False
+    if keep is None:
+        keep = KeepSource(cfg, store)
+    result.keep = keep
+    if not getattr(keep, "logged_in", False):
+        try:
+            keep.login()
+            keep.logged_in = True
+        except (gkeepapi.exception.LoginException, gkeepapi.exception.BrowserLoginRequiredException) as exc:
+            log.error("No pude entrar en Google Keep: %s", exc)
+            _notify_keep_problem(cfg, store, str(exc))
+            result.errors.append(f"keep_login: {exc}")
+            result.keep_login_failed = True
+            return result
 
     note = keep.shopping_list()
     if note is None:

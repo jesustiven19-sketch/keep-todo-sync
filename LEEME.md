@@ -51,7 +51,10 @@ En https://github.com/codespaces, menú ⋯ → **Delete**. Así no gasta espaci
 
 - **Ver qué ha hecho:** en el repositorio, pestaña **Actions**.
 - **Lanzarlo a mano:** Actions → "Compra Keep → To Do" → **Run workflow**.
-- **Si aparece en To Do "⚠️ Reconectar Google Keep":** abre un Codespace y ejecuta `bash reconnect_google.sh`. Son unos 2 minutos.
+- **Si aparece en To Do "⚠️ Reconectar Google Keep"** (Google cerró la sesión), desde un ordenador:
+  1. En Chrome, ventana de incógnito → `https://accounts.google.com/EmbeddedSetup` → inicia sesión → **Acepto** → **F12 → Application → Cookies → accounts.google.com** → copia el valor de `oauth_token`.
+  2. Enseguida (caduca en minutos): en GitHub → **Actions → Compra Keep → To Do → Run workflow**, pega el token en la casilla **oauth_token** y pulsa **Run workflow**.
+  3. Cuando termine el primer paso en verde, marca como hecho el aviso en To Do.
 - **Si GitHub te avisa por correo de que falló:** casi siempre es la sesión de Microsoft. Abre un Codespace y ejecuta `bash setup.sh` otra vez.
 - **Pausarlo:** Actions → el workflow → ⋯ → **Disable workflow**.
 
